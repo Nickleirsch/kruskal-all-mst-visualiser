@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kruskal: every minimum spanning tree</title>
+<style>
+  /* --red is the accent colour (teal). The name is kept so the graph code still works. */
+  :root {
+    --paper: #fbfaf6;
+    --sheet: #ffffff;
+    --ink: #1f2328;
+    --ink-soft: #6b7280;
+    --rule: #e6e3db;
+    --cell: #f3f4f1;
+    --red: #0f766e;
+    --red-soft: #d7efeb;
+    --mark: #fdf3b4;
+    --grey-edge: #c9cdd3;
+    --display: Arial, Helvetica, sans-serif;
+    --body: Arial, Helvetica, sans-serif;
+    --serif: var(--body);
+    --mono: var(--body);
+    color-scheme: light dark;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #16181b;
+      --sheet: #1e2124;
+      --ink: #e8eaed;
+      --ink-soft: #9aa1ab;
+      --rule: #2c3036;
+      --cell: #262a2f;
+      --red: #5eccc0;
+      --red-soft: #163b37;
+      --mark: #4a4420;
+      --grey-edge: #4a5058;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  .page { max-width: 1000px; margin: 0 auto; padding: 40px 24px 64px; }
+
+  header { padding-bottom: 4px; margin-bottom: 32px; }
+  header h1 { margin: 0; font-family: var(--display); font-size: 2.3rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
+  header p { margin: 6px 0 0; color: var(--ink-soft); font-style: italic; }
+
+  section.step { margin-bottom: 40px; }
+  .step-title {
+    display: flex; align-items: baseline; gap: 10px;
+    margin: 0 0 10px; font-family: var(--display); font-size: 1.4rem; font-weight: 500;
+  }
+  .step-title .num { font-family: var(--mono); font-size: .9rem; color: var(--red); }
+
+  p.note { margin: 0 0 14px; color: var(--ink-soft); max-width: 62ch; }
+
+  /* ----- matrix ----- */
+  .matrix-wrap { overflow-x: auto; padding-bottom: 6px; }
+  .matrix { display: grid; gap: 4px; justify-content: start; }
+  .field-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .field-row label { color: var(--ink-soft); }
+  .field-row input {
+    width: 64px; padding: 4px 8px; font: inherit; font-family: var(--mono);
+    background: var(--cell); color: var(--ink);
+    border: 1px solid var(--rule); border-radius: 10px;
+  }
+
+  .hdr {
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: .85rem; color: var(--ink-soft); min-height: 2rem;
+  }
+  .cell {
+    width: 100%; min-width: 3.2rem; height: 2.1rem; padding: 0 6px;
+    text-align: center; font-family: var(--mono); font-size: .9rem;
+    background: var(--cell); color: var(--ink);
+    border: 1px solid transparent; border-radius: 10px;
+  }
+  .cell:focus { outline: 2px solid var(--red); outline-offset: -2px; background: var(--sheet); }
+  .cell.diag { background: transparent; color: var(--ink-soft); }
+  .cell.invalid { background: var(--red-soft); border-color: var(--red); }
+
+  /* ----- buttons (plain, square, underlined) ----- */
+  .actions { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-top: 16px; }
+  .btn {
+    font: inherit; font-size: 1rem; cursor: pointer;
+    padding: 7px 16px; border-radius: 999px;
+    background: var(--cell); color: var(--ink);
+    border: 1px solid transparent;
+    transition: background .15s;
+  }
+  .btn:hover { background: var(--rule); }
+  .btn.primary { background: var(--red); color: var(--paper); }
+  .btn.primary:hover { filter: brightness(1.08); background: var(--red); }
+  .btn.link { border: none; padding: 0; text-decoration: underline; text-underline-offset: 3px; background: none; color: var(--ink-soft); }
+  .btn.link:hover { background: none; color: var(--ink); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn:disabled:hover { background: var(--cell); color: var(--ink); }
+  .btn:focus-visible, .tree-btn:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+  /* ----- messages ----- */
+  .msg { margin: 14px 0 0; padding-left: 12px; border-left: 3px solid var(--red); font-style: italic; }
+  .msg.info { border-left-color: var(--ink-soft); color: var(--ink-soft); }
+  .msg.error { color: var(--red); }
+
+  /* ----- results ----- */
+  .summary { font-family: var(--mono); font-size: .92rem; margin: 0 0 12px; color: var(--ink-soft); }
+  .summary strong { color: var(--ink); font-weight: normal; }
+
+  .nav { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+  .nav .keys { font-size: .85rem; color: var(--ink-soft); font-style: italic; }
+
+  .tree-list {
+    list-style: none; margin: 0; padding: 0;
+    max-height: 340px; overflow: auto;
+  }
+  .tree-list li { margin-bottom: 4px; }
+  .tree-btn {
+    width: 100%; display: flex; gap: 14px; align-items: baseline;
+    text-align: left; font: inherit; color: var(--ink); background: none;
+    border: none; border-radius: 10px;
+    padding: 9px 12px; cursor: pointer;
+  }
+  .tree-btn:hover { background: var(--cell); }
+  .tree-btn.active { background: var(--mark); }
+  .tree-num { font-family: var(--mono); font-size: .85rem; color: var(--ink-soft); min-width: 4.4rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--mono); font-size: .9rem; }
+
+  .empty { color: var(--ink-soft); font-style: italic; margin: 0; }
+
+  /* ----- graph ----- */
+  .legend { font-size: .9rem; color: var(--ink-soft); margin: 0 0 10px; }
+  .legend .key { font-family: var(--mono); color: var(--red); }
+  #network {
+    width: 100%; height: 460px;
+    background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px;
+  }
+
+  .two-col { display: grid; gap: 40px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 880px) {
+    .two-col { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <h1>Kruskal, keeping every tie</h1>
+    <p>Kruskal's algorithm picks one minimum spanning tree. When edges share a weight, there can be several. This finds all of them.</p>
+  </header>
+
+  <div class="two-col">
+
+    <section class="step" aria-labelledby="s1">
+      <h2 class="step-title" id="s1">Enter the graph</h2>
+      <div class="field-row">
+        <label for="nodeCount">Nodes</label>
+        <input type="number" id="nodeCount" min="2" max="15" value="6">
+      </div>
+      <p class="note">Each cell is the weight between two nodes. Write <b>INF</b> if they aren't connected. The matrix mirrors itself, so you only need to fill one side.</p>
+      <div class="matrix-wrap"><div id="matrix" class="matrix"></div></div>
+      <div id="alert" class="msg error" role="alert" hidden></div>
+      <div class="actions">
+        <button class="btn primary" id="runBtn" type="button">Find the trees</button>
+        <button class="btn link" id="sampleBtn" type="button">load sample</button>
+        <button class="btn link" id="clearBtn" type="button">clear</button>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="s2">
+      <h2 class="step-title" id="s2">Look at the trees</h2>
+      <p class="summary" id="summary">
+        trees <strong id="statCount">–</strong> &nbsp;·&nbsp;
+        total weight <strong id="statWeight">–</strong> &nbsp;·&nbsp;
+        showing <strong id="statIndex">–</strong>
+      </p>
+      <div class="nav">
+        <button class="btn" id="prevBtn" type="button" disabled>← prev</button>
+        <button class="btn" id="nextBtn" type="button" disabled>next →</button>
+        <span class="keys">or use the arrow keys</span>
+      </div>
+      <div id="notice" class="msg info" hidden></div>
+      <p id="emptyState" class="empty">Nothing yet. Fill in the graph and hit “Find the trees”.</p>
+      <ol id="treeList" class="tree-list" hidden></ol>
+    </section>
+
+  </div>
+
+  <section class="step" aria-labelledby="s3">
+    <h2 class="step-title" id="s3">The picture</h2>
+    <p class="legend"><span class="key">——</span> edges in the tree on screen &nbsp; <span style="color:var(--grey-edge)">——</span> everything else</p>
+    <div id="network"></div>
+  </section>
+
+</div>
+
+<!-- Local copy of vis-network (Apache 2.0 / MIT). Falls back to the CDN if the file is missing. -->
+<script src="vendor/vis-network.min.js"></script>
+<script>
+  if (typeof vis === 'undefined') {
+    document.write('<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"><\/script>');
+  }
+</script>
+
+<script>
+// ---- CORE START ----
+// Pure algorithm code (no DOM), kept separate so it can be tested on its own.
+
+class DSU {
+  constructor(n) {
+    this.parent = Array.from({ length: n }, (_, i) => i);
+    this.count = n; // number of disjoint components
+  }
+  clone() {
+    const d = new DSU(0);
+    d.parent = this.parent.slice();
+    d.count = this.count;
+    return d;
+  }
+  find(x) {
+    while (this.parent[x] !== x) {
+      this.parent[x] = this.parent[this.parent[x]];
+      x = this.parent[x];
+    }
+    return x;
+  }
+  union(x, y) {
+    const rx = this.find(x), ry = this.find(y);
+    if (rx === ry) return false;
+    this.parent[ry] = rx;
+    this.count--;
+    return true;
+  }
+}
+
+/**
+ * Enumerates every minimum spanning tree.
+ *
+ * Edges are processed in groups of equal weight. For each group, the number of
+ * edges taken is fixed (how many components the lighter edges left unmerged),
+ * and any choice of that many group edges that adds no cycle to the current
+ * components is valid. Combining the choices across groups gives every MST.
+ *
+ * edges: array of [u, v, w] with 0-based node indices.
+ * Returns { connected, weight, trees, capped } where each tree is an array of
+ * indices into `edges`.
+ */
+function enumerateMSTs(V, edges, maxTrees) {
+  if (V < 2) return { connected: true, weight: 0, trees: [[]], capped: false };
+
+  const order = edges.map((_, i) => i).sort((a, b) => edges[a][2] - edges[b][2]);
+
+  const groups = [];
+  for (const e of order) {
+    const w = edges[e][2];
+    const last = groups[groups.length - 1];
+    if (last && last.w === w) last.idx.push(e);
+    else groups.push({ w, idx: [e] });
+  }
+
+  const probe = new DSU(V);
+  let weight = 0;
+  for (const e of order) {
+    const [u, v, w] = edges[e];
+    if (probe.union(u, v)) weight += w;
+  }
+  if (probe.count !== 1) return { connected: false, weight: null, trees: [], capped: false };
+
+  const trees = [];
+  const chosen = [];
+  let capped = false;
+
+  function step(gi, dsu) {
+    if (capped) return;
+    if (gi === groups.length) {
+      trees.push(chosen.slice());
+      if (trees.length >= maxTrees) capped = true;
+      return;
+    }
+    const g = groups[gi];
+    const after = dsu.clone();
+    for (const e of g.idx) after.union(edges[e][0], edges[e][1]);
+    const need = dsu.count - after.count; // edges this weight class must contribute
+    if (need === 0) {
+      step(gi + 1, dsu);
+      return;
+    }
+    pick(gi, g.idx, 0, need, dsu.clone());
+  }
+
+  function pick(gi, idxs, start, need, cur) {
+    if (capped) return;
+    if (need === 0) {
+      step(gi + 1, cur);
+      return;
+    }
+    for (let k = start; k <= idxs.length - need; k++) {
+      const e = idxs[k];
+      const [u, v] = edges[e];
+      if (cur.find(u) === cur.find(v)) continue; // would form a cycle
+      const next = cur.clone();
+      next.union(u, v);
+      chosen.push(e);
+      pick(gi, idxs, k + 1, need - 1, next);
+      chosen.pop();
+      if (capped) return;
+    }
+  }
+
+  step(0, new DSU(V));
+  return { connected: true, weight, trees, capped };
+}
+// ---- CORE END ----
+
+// ---------- UI ----------
+const MAX_TREES = 500;
+const $ = id => document.getElementById(id);
+const L = i => String.fromCharCode(65 + i);
+
+const matrixEl = $('matrix');
+const treeListEl = $('treeList');
+const emptyStateEl = $('emptyState');
+const alertEl = $('alert');
+const noticeEl = $('notice');
+
+let cells = [];     // cells[i][j] = <input> elements
+let session = null; // { n, edges, trees, weight, capped, current }
+let network = null;
+
+const SAMPLE_EDGES = [
+  [0, 1, 2], [0, 2, 3], [1, 2, 3], [1, 3, 4], [2, 3, 4],
+  [2, 4, 1], [3, 4, 5], [3, 5, 2], [4, 5, 4]
+];
+
+function sampleRaw() {
+  const n = 6;
+  const raw = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => (i === j ? '0' : 'INF')));
+  for (const [u, v, w] of SAMPLE_EDGES) {
+    raw[u][v] = String(w);
+    raw[v][u] = String(w);
+  }
+  return raw;
+}
+
+function show(el, msg, kind) {
+  el.textContent = msg;
+  el.className = 'msg ' + kind;
+  el.hidden = false;
+}
+function hide(el) { el.hidden = true; }
+
+function renderMatrix(n, raw) {
+  matrixEl.replaceChildren();
+  matrixEl.style.gridTemplateColumns = `2rem repeat(${n}, minmax(3.2rem, 1fr))`;
+  cells = [];
+
+  const header = text => {
+    const d = document.createElement('div');
+    d.className = 'hdr';
+    d.textContent = text;
+    return d;
+  };
+
+  matrixEl.appendChild(header(''));
+  for (let j = 0; j < n; j++) matrixEl.appendChild(header(L(j)));
+
+  for (let i = 0; i < n; i++) {
+    matrixEl.appendChild(header(L(i)));
+    cells.push([]);
+    for (let j = 0; j < n; j++) {
+      const inp = document.createElement('input');
+      inp.className = 'cell';
+      inp.type = 'text';
+      inp.autocomplete = 'off';
+      inp.spellcheck = false;
+      inp.setAttribute('aria-label', `Weight from ${L(i)} to ${L(j)}`);
+      if (i === j) {
+        inp.value = '0';
+        inp.readOnly = true;
+        inp.tabIndex = -1;
+        inp.classList.add('diag');
+      } else {
+        const existing = raw && raw[i] && raw[i][j] !== undefined ? raw[i][j] : 'INF';
+        inp.value = existing;
+        inp.addEventListener('input', () => onCellInput(i, j));
+      }
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); runMST(); }
+      });
+      cells[i].push(inp);
+      matrixEl.appendChild(inp);
+    }
+  }
+}
+
+function readRaw() {
+  return cells.length ? cells.map(row => row.map(c => c.value)) : null;
+}
+
+function parseCell(raw) {
+  const s = raw.trim();
+  if (s === '') return { error: 'empty' };
+  if (/^inf(inity)?$/i.test(s)) return { value: Infinity };
+  const x = Number(s);
+  if (!Number.isFinite(x)) return { error: 'not a number' };
+  return { value: x };
+}
+
+function readGraph() {
+  const n = cells.length;
+  const edges = [];
+  const errors = [];
+  cells.forEach(row => row.forEach(c => c.classList.remove('invalid')));
+
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const raw = cells[i][j].value;
+      const r = parseCell(raw);
+      if (r.error) {
+        errors.push(`${L(i)}–${L(j)} ${r.error === 'empty' ? 'is empty' : `is "${raw.trim()}"`}`);
+        cells[i][j].classList.add('invalid');
+        cells[j][i].classList.add('invalid');
+      } else if (r.value !== Infinity) {
+        edges.push([i, j, r.value]);
+      }
+    }
+  }
+  return { n, edges, errors };
+}
+
+function onCellInput(i, j) {
+  cells[j][i].value = cells[i][j].value; // keep the matrix symmetric
+  markStale();
+}
+
+function clearResults() {
+  treeListEl.replaceChildren();
+  treeListEl.hidden = true;
+  emptyStateEl.hidden = false;
+  $('statCount').textContent = '–';
+  $('statWeight').textContent = '–';
+  $('statIndex').textContent = '–';
+  $('prevBtn').disabled = true;
+  $('nextBtn').disabled = true;
+  hide(noticeEl);
+}
+
+function markStale() {
+  const hadResults = session !== null || !noticeEl.hidden;
+  session = null;
+  clearResults();
+  if (hadResults) show(noticeEl, 'You changed the weights, so these results are out of date. Run it again.', 'info');
+  hide(alertEl);
+}
+
+function renderResults() {
+  const s = session;
+  $('statCount').textContent = s.trees.length + (s.capped ? '+' : '');
+  $('statWeight').textContent = s.weight;
+  emptyStateEl.hidden = true;
+  treeListEl.hidden = false;
+  treeListEl.replaceChildren();
+
+  s.trees.forEach((tree, k) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tree-btn';
+    btn.addEventListener('click', () => setCurrent(k));
+
+    const num = document.createElement('span');
+    num.className = 'tree-num';
+    num.textContent = `tree ${k + 1}`;
+
+    const chips = document.createElement('span');
+    chips.className = 'chips';
+    tree.slice()
+      .sort((a, b) => (s.edges[a][0] - s.edges[b][0]) || (s.edges[a][1] - s.edges[b][1]))
+      .forEach(e => {
+        const [u, v, w] = s.edges[e];
+        const chip = document.createElement('span');
+        chip.textContent = `${L(u)}–${L(v)} ${w}`;
+        chips.appendChild(chip);
+      });
+
+    btn.append(num, chips);
+    li.appendChild(btn);
+    treeListEl.appendChild(li);
+  });
+
+  if (s.capped) {
+    show(noticeEl, `Stopped at ${MAX_TREES}. There are more than that.`, 'info');
+  } else {
+    hide(noticeEl);
+  }
+
+  const multiple = s.trees.length > 1;
+  $('prevBtn').disabled = !multiple;
+  $('nextBtn').disabled = !multiple;
+}
+
+function setCurrent(k) {
+  const s = session;
+  const count = s.trees.length;
+  s.current = ((k % count) + count) % count;
+
+  $('statIndex').textContent = `${s.current + 1} of ${count}`;
+  [...treeListEl.children].forEach((li, idx) => {
+    li.querySelector('button').classList.toggle('active', idx === s.current);
+  });
+  const activeBtn = treeListEl.children[s.current]?.querySelector('button');
+  if (activeBtn) activeBtn.scrollIntoView({ block: 'nearest' });
+
+  drawGraph(s.n, s.edges, s.trees[s.current]);
+}
+
+function drawGraph(n, edges, treeIdx = []) {
+  const inTree = new Set(treeIdx);
+  const R = Math.max(140, n * 24);
+  const styles = getComputedStyle(document.documentElement);
+  const ink = styles.getPropertyValue('--ink').trim() || '#22201c';
+  const red = styles.getPropertyValue('--red').trim() || '#b8432a';
+  const grey = styles.getPropertyValue('--grey-edge').trim() || '#bdb6a6';
+  const sheet = styles.getPropertyValue('--sheet').trim() || '#fffdf7';
+
+  const nodes = new vis.DataSet(Array.from({ length: n }, (_, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    return { id: i, label: L(i), x: Math.round(R * Math.cos(a)), y: Math.round(R * Math.sin(a)) };
+  }));
+
+  const visEdges = new vis.DataSet(edges.map(([u, v, w], e) => {
+    const on = inTree.has(e);
+    return {
+      id: e,
+      from: u,
+      to: v,
+      label: String(w),
+      width: on ? 3.5 : 1.25,
+      color: { color: on ? red : grey, highlight: red, hover: red },
+      font: { color: on ? red : ink, size: 13, face: 'Arial, Helvetica, sans-serif', strokeWidth: 4, strokeColor: sheet, align: 'middle' },
+      smooth: false
+    };
+  }));
+
+  const data = { nodes, edges: visEdges };
+
+  if (!network) {
+    network = new vis.Network($('network'), data, {
+      physics: { enabled: false },
+      interaction: { hover: true },
+      nodes: {
+        shape: 'circle',
+        size: 22,
+        borderWidth: 1.5,
+        color: { background: sheet, border: ink, highlight: { background: sheet, border: red } },
+        font: { color: ink, size: 15, face: 'Arial, Helvetica, sans-serif' }
+      }
+    });
+  }
+  network.setData(data);
+  network.fit({ animation: false });
+}
+
+function runMST() {
+  const g = readGraph();
+  if (g.errors.length) {
+    const shown = g.errors.slice(0, 3).join(', ');
+    const more = g.errors.length > 3 ? ` and ${g.errors.length - 3} more` : '';
+    show(alertEl, `Check these: ${shown}${more}. Use INF for "no edge".`, 'error');
+    return;
+  }
+  hide(alertEl);
+
+  const res = enumerateMSTs(g.n, g.edges, MAX_TREES);
+  if (!res.connected) {
+    session = null;
+    clearResults();
+    show(noticeEl, 'Some nodes can’t be reached from the others, so there is no spanning tree.', 'info');
+    drawGraph(g.n, g.edges, []);
+    return;
+  }
+
+  session = { n: g.n, edges: g.edges, trees: res.trees, weight: res.weight, capped: res.capped, current: 0 };
+  renderResults();
+  setCurrent(0);
+}
+
+// ---------- Controls ----------
+$('runBtn').addEventListener('click', runMST);
+
+$('sampleBtn').addEventListener('click', () => {
+  $('nodeCount').value = 6;
+  renderMatrix(6, sampleRaw());
+  markStale();
+  drawGraph(6, SAMPLE_EDGES, []);
+});
+
+$('clearBtn').addEventListener('click', () => {
+  renderMatrix(cells.length, null);
+  markStale();
+});
+
+$('nodeCount').addEventListener('change', () => {
+  let n = parseInt($('nodeCount').value, 10);
+  if (!Number.isFinite(n)) n = 6;
+  n = Math.min(15, Math.max(2, n));
+  $('nodeCount').value = n;
+  renderMatrix(n, readRaw()); // keep existing weights where they still fit
+  markStale();
+});
+
+$('prevBtn').addEventListener('click', () => session && setCurrent(session.current - 1));
+$('nextBtn').addEventListener('click', () => session && setCurrent(session.current + 1));
+
+document.addEventListener('keydown', e => {
+  if (!session) return;
+  if (e.target instanceof Element && e.target.closest('input, textarea')) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowRight') setCurrent(session.current + 1);
+  else if (e.key === 'ArrowLeft') setCurrent(session.current - 1);
+});
+
+// ---------- Start ----------
+renderMatrix(6, sampleRaw());
+drawGraph(6, SAMPLE_EDGES, []);
+</script>
+</body>
+</html>
